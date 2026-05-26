@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FAS-Attendance</title>
+<style>
+/* ── Reset & Base ── */
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#0f1117;color:#e1e4e8;min-height:100vh}
+
+/* ── Layout ── */
+.app{display:flex;flex-direction:column;height:100vh}
+header{background:#161b22;border-bottom:1px solid #30363d;padding:12px 24px;display:flex;align-items:center;justify-content:space-between}
+header h1{font-size:20px;font-weight:600;color:#58a6ff}
+header .status{font-size:13px;color:#8b949e}
+header .status .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#f85149}
+header .status.connected .dot{background:#3fb950}
+
+main{flex:1;display:flex;overflow:hidden}
+
+/* ── Sidebar ── */
+.sidebar{width:280px;background:#161b22;border-right:1px solid #30363d;display:flex;flex-direction:column;padding:16px}
+.sidebar h2{font-size:14px;text-transform:uppercase;color:#8b949e;letter-spacing:1px;margin-bottom:12px}
+
+.mode-btn{width:100%;padding:14px 16px;margin-bottom:8px;border:1px solid #30363d;border-radius:8px;background:#21262d;color:#e1e4e8;font-size:15px;cursor:pointer;text-align:left;transition:all .2s}
+.mode-btn:hover{border-color:#58a6ff;background:#1c2128}
+.mode-btn.active{border-color:#58a6ff;background:#1c3a5f;color:#58a6ff}
+.mode-btn .icon{font-size:20px;margin-right:10px}
+.mode-btn .desc{font-size:12px;color:#8b949e;margin-top:4px}
+
+.db-section{margin-top:auto;border-top:1px solid #30363d;padding-top:16px}
+.db-section h3{font-size:13px;color:#8b949e;margin-bottom:8px}
+.person-list{max-height:200px;overflow-y:auto}
+.person-item{padding:8px 10px;margin-bottom:4px;background:#21262d;border-radius:6px;font-size:13px;display:flex;justify-content:space-between;align-items:center}
+.person-item .name{color:#e1e4e8}
+.person-item .del-btn{background:none;border:none;color:#f85149;cursor:pointer;font-size:16px;padding:2px 6px;border-radius:4px}
+.person-item .del-btn:hover{background:#f8514922}
+
+/* ── Main Content ── */
+.content{flex:1;display:flex;flex-direction:column;align-items:center;padding:24px}
+
+/* ── Video Container ── */
+.video-wrap{position:relative;width:640px;max-width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;border:2px solid #30363d}
+.video-wrap video{width:100%;height:100%;object-fit:cover}
+.video-wrap canvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+
+/* ── State Banner ── */
+.state-banner{position:absolute;top:0;left:0;right:0;padding:10px 16px;text-align:center;font-size:15px;font-weight:600;color:#fff;z-index:10}
+.state-banner.idle{background:rgba(139,148,158,.85)}
+.state-banner.fas_processing{background:rgba(210,153,34,.9)}
+.state-banner.recognizing{background:rgba(56,139,253,.9)}
+.state-banner.cooldown-ok{background:rgba(63,185,80,.9)}
+.state-banner.cooldown-fail{background:rgba(248,81,73,.9)}
+.state-banner.enrolling{background:rgba(163,113,247,.9)}
+
+/* ── Progress Bar ── */
+.progress-bar{position:absolute;bottom:0;left:0;height:4px;background:#58a6ff;transition:width .3s;z-index:10}
+
+/* ── Info Panel ── */
+.info-panel{width:640px;max-width:100%;margin-top:16px}
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.info-card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:14px 16px}
+.info-card .label{font-size:12px;color:#8b949e;margin-bottom:4px}
+.info-card .value{font-size:20px;font-weight:600}
+.info-card .value.live{color:#3fb950}
+.info-card .value.spoof{color:#f85149}
+.info-card .value.unknown{color:#d29922}
+
+/* ── Enroll Form ── */
+.enroll-form{width:640px;max-width:100%;margin-top:16px;display:none}
+.enroll-form.show{display:block}
+.enroll-input{width:100%;padding:12px 16px;background:#21262d;border:1px solid #30363d;border-radius:8px;color:#e1e4e8;font-size:15px;margin-bottom:12px}
+.enroll-input:focus{outline:none;border-color:#58a6ff}
+.enroll-actions{display:flex;gap:10px}
+.btn{padding:10px 20px;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-primary{background:#238636;color:#fff}
+.btn-primary:hover{background:#2ea043}
+.btn-primary:disabled{background:#21262d;color:#484f58;cursor:not-allowed}
+.btn-danger{background:#da3633;color:#fff}
+.btn-danger:hover{background:#f85149}
+.btn-secondary{background:#30363d;color:#e1e4e8}
+.btn-secondary:hover{background:#3d444d}
+
+/* ── Log ── */
+.log-area{width:640px;max-width:100%;margin-top:16px;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:12px;max-height:160px;overflow-y:auto;font-family:'Cascadia Code',monospace;font-size:12px;line-height:1.6;color:#8b949e}
+.log-area .log-live{color:#3fb950}
+.log-area .log-spoof{color:#f85149}
+.log-area .log-info{color:#58a6ff}
+.log-area .log-warn{color:#d29922}
+
+/* ── Toast ── */
+.toast{position:fixed;top:20px;right:20px;padding:14px 20px;border-radius:8px;font-size:14px;font-weight:500;z-index:1000;transform:translateX(120%);transition:transform .3s ease}
+.toast.show{transform:translateX(0)}
+.toast.success{background:#238636;color:#fff}
+.toast.error{background:#da3633;color:#fff}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Header -->
+  <header>
+    <h1>FAS-Attendance System</h1>
+    <div class="status" id="connStatus">
+      <span class="dot"></span>
+      <span id="connText">Disconnected</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <h2>Mode</h2>
+      <button class="mode-btn active" id="btnAuth" onclick="switchMode('auth')">
+        <span class="icon">&#128274;</span> Authentication
+        <div class="desc">Real-time FAS + Face Recognition</div>
+      </button>
+      <button class="mode-btn" id="btnEnroll" onclick="switchMode('enroll')">
+        <span class="icon">&#128100;</span> Enrollment
+        <div class="desc">Register new person via webcam</div>
+      </button>
+
+      <!-- DB -->
+      <div class="db-section">
+        <h3>Enrolled Persons (<span id="dbCount">0</span>)</h3>
+        <div class="person-list" id="personList"></div>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+      <!-- Video -->
+      <div class="video-wrap" id="videoWrap">
+        <div class="state-banner idle" id="stateBanner">IDLE — Waiting for face...</div>
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div class="progress-bar" id="progressBar" style="width:0%"></div>
+      </div>
+
+      <!-- Info Cards (Auth mode) -->
+      <div class="info-panel" id="infoPanel">
+        <div class="info-grid">
+          <div class="info-card">
+            <div class="label">FAS Decision</div>
+            <div class="value unknown" id="infoFAS">---</div>
+          </div>
+          <div class="info-card">
+            <div class="label">FAS Score</div>
+            <div class="value" id="infoScore">---</div>
+          </div>
+          <div class="info-card">
+            <div class="label">Identity</div>
+            <div class="value" id="infoPerson">---</div>
+          </div>
+          <div class="info-card">
+            <div class="label">Similarity</div>
+            <div class="value" id="infoSim">---</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Enroll Form (Enroll mode) -->
+      <div class="enroll-form" id="enrollForm">
+        <input class="enroll-input" id="enrollName" type="text" placeholder="Enter person name..." />
+        <input class="enroll-input" id="enrollPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Enter PIN (required to enroll)" />
+        <div style="margin-bottom:12px;font-size:14px;color:#8b949e">
+          Captured: <strong id="enrollCount">0</strong> / 5 frames
+        </div>
+        <div class="enroll-actions">
+          <button class="btn btn-primary" id="btnStartEnroll" onclick="startEnroll()">Start Capture</button>
+          <button class="btn btn-danger" id="btnCancelEnroll" onclick="cancelEnroll()" style="display:none">Cancel</button>
+          <button class="btn btn-primary" id="btnSaveEnroll" onclick="saveEnroll()" style="display:none" disabled>Save to DB</button>
+        </div>
+      </div>
+
+      <!-- Log -->
+      <div class="log-area" id="logArea"></div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================================
+// State
+// ============================================================================
+let ws = null;
+let mode = "auth";           // "auth" or "enroll"
+let streaming = false;
+let streamTimer = null;
+
+// Enroll state
+let enrolling = false;
+let enrollFrames = [];       // Blob[]
+let enrollName = "";
+
+const video = document.getElementById("webcam");
+const canvas = document.getElementById("overlay");
+const ctx = canvas.getContext("2d");
+const FPS = 10;
+
+// ============================================================================
+// WebSocket
+// ============================================================================
+function connect() {
+  const clientId = "kiosk_" + Date.now();
+  const protocol = location.protocol === "https:" ? "wss" : "ws";
+  const url = `${protocol}://${location.host}/ws/stream/${clientId}`;
+
+  ws = new WebSocket(url);
+  ws.binaryType = "arraybuffer";
+
+  ws.onopen = () => {
+    document.getElementById("connStatus").classList.add("connected");
+    document.getElementById("connText").textContent = "Connected";
+    addLog("Connected to server", "info");
+    startStream();
+  };
+
+  ws.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    handleResponse(data);
+  };
+
+  ws.onclose = () => {
+    document.getElementById("connStatus").classList.remove("connected");
+    document.getElementById("connText").textContent = "Disconnected";
+    addLog("Disconnected — reconnecting in 3s...", "warn");
+    stopStream();
+    setTimeout(connect, 3000);
+  };
+
+  ws.onerror = () => {};
+}
+
+// ============================================================================
+// Webcam + Streaming
+// ============================================================================
+async function initCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 1280, height: 720, facingMode: "user" }
+    });
+    video.srcObject = stream;
+    await video.play();
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    addLog("Camera ready", "info");
+  } catch (err) {
+    addLog("Camera error: " + err.message, "warn");
+  }
+}
+
+function startStream() {
+  if (streaming) return;
+  streaming = true;
+  streamTimer = setInterval(sendFrame, 1000 / FPS);
+}
+
+function stopStream() {
+  streaming = false;
+  if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
+}
+
+function sendFrame() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  if (video.readyState < 2) return;
+
+  // Capture frame to hidden canvas
+  const tmpCanvas = document.createElement("canvas");
+  tmpCanvas.width = video.videoWidth;
+  tmpCanvas.height = video.videoHeight;
+  const tmpCtx = tmpCanvas.getContext("2d");
+  tmpCtx.drawImage(video, 0, 0);
+
+  // If enrolling, collect frames locally
+  if (enrolling && enrollFrames.length < 5) {
+    // Will be handled in response
+  }
+
+  // Send as JPEG binary
+  tmpCanvas.toBlob((blob) => {
+    if (!blob || !ws || ws.readyState !== WebSocket.OPEN) return;
+    blob.arrayBuffer().then(buf => ws.send(buf));
+  }, "image/jpeg", 0.85);
+}
+
+// ============================================================================
+// Handle Server Response
+// ============================================================================
+function handleResponse(data) {
+  const state = data.state || "idle";
+  const msg = data.message || "";
+  const banner = document.getElementById("stateBanner");
+  const progress = document.getElementById("progressBar");
+
+  // ── State Banner ──
+  banner.className = "state-banner";
+  if (mode === "enroll" && enrolling) {
+    banner.classList.add("enrolling");
+    banner.textContent = `ENROLLING — ${enrollFrames.length}/5 frames captured`;
+  } else if (state === "idle") {
+    banner.classList.add("idle");
+    banner.textContent = "IDLE — Waiting for face...";
+    progress.style.width = "0%";
+  } else if (state === "fas_processing") {
+    banner.classList.add("fas_processing");
+    banner.textContent = msg;
+    // Parse progress from message
+    const match = msg.match(/([\d.]+)s\s*\/\s*([\d.]+)s/);
+    if (match) {
+      const pct = (parseFloat(match[1]) / parseFloat(match[2])) * 100;
+      progress.style.width = Math.min(pct, 100) + "%";
+    }
+  } else if (state === "recognizing") {
+    banner.classList.add("recognizing");
+    banner.textContent = "RECOGNIZING...";
+    progress.style.width = "100%";
+  } else if (state === "cooldown") {
+    const isOk = data.fas_decision === "live" && data.person_name;
+    banner.classList.add(isOk ? "cooldown-ok" : "cooldown-fail");
+    banner.textContent = msg;
+    if (data.cooldown_remaining > 0) {
+      progress.style.width = ((3.0 - data.cooldown_remaining) / 3.0 * 100) + "%";
+    }
+  }
+
+  // ── Overlay: draw bbox ──
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (data.bbox && data.bbox.length === 4) {
+    const [x1, y1, x2, y2] = data.bbox;
+    // Scale from original frame to canvas
+    const sx = canvas.width / 1280;
+    const sy = canvas.height / 720;
+
+    let color = "#8b949e";
+    if (state === "fas_processing") color = "#d29922";
+    else if (state === "cooldown" && data.fas_decision === "live" && data.person_name) color = "#3fb950";
+    else if (state === "cooldown") color = "#f85149";
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x1 * sx, y1 * sy, (x2 - x1) * sx, (y2 - y1) * sy);
+  }
+
+  // ── Info Cards (auth mode) ──
+  if (mode === "auth") {
+    if (data.fas_decision) {
+      const fasEl = document.getElementById("infoFAS");
+      fasEl.textContent = data.fas_decision.toUpperCase();
+      fasEl.className = "value " + (data.fas_decision === "live" ? "live" : data.fas_decision === "spoof" ? "spoof" : "unknown");
+    }
+    if (data.fas_score != null) {
+      document.getElementById("infoScore").textContent = data.fas_score.toFixed(3);
+    }
+    if (data.person_name) {
+      document.getElementById("infoPerson").textContent = data.person_name;
+      document.getElementById("infoPerson").className = "value live";
+    } else if (state === "cooldown" && data.fas_decision === "live") {
+      document.getElementById("infoPerson").textContent = "Unknown";
+      document.getElementById("infoPerson").className = "value unknown";
+    }
+    if (data.similarity != null) {
+      document.getElementById("infoSim").textContent = data.similarity.toFixed(3);
+    }
+    // Reset on idle
+    if (state === "idle") {
+      document.getElementById("infoFAS").textContent = "---";
+      document.getElementById("infoFAS").className = "value unknown";
+      document.getElementById("infoScore").textContent = "---";
+      document.getElementById("infoPerson").textContent = "---";
+      document.getElementById("infoPerson").className = "value";
+      document.getElementById("infoSim").textContent = "---";
+    }
+  }
+
+  // ── Enroll: collect good frames ──
+  if (mode === "enroll" && enrolling && data.faces_detected > 0 && enrollFrames.length < 5) {
+    // Capture current frame as blob
+    const tmpCanvas = document.createElement("canvas");
+    tmpCanvas.width = video.videoWidth;
+    tmpCanvas.height = video.videoHeight;
+    tmpCanvas.getContext("2d").drawImage(video, 0, 0);
+    tmpCanvas.toBlob((blob) => {
+      if (blob && enrollFrames.length < 5) {
+        enrollFrames.push(blob);
+        document.getElementById("enrollCount").textContent = enrollFrames.length;
+        addLog(`Captured frame ${enrollFrames.length}/5`, "info");
+        if (enrollFrames.length >= 5) {
+          finishCapture();
+        }
+      }
+    }, "image/jpeg", 0.95);
+  }
+}
+
+// ============================================================================
+// Mode Switching
+// ============================================================================
+function switchMode(m) {
+  mode = m;
+  document.getElementById("btnAuth").classList.toggle("active", m === "auth");
+  document.getElementById("btnEnroll").classList.toggle("active", m === "enroll");
+  document.getElementById("infoPanel").style.display = m === "auth" ? "block" : "none";
+  document.getElementById("enrollForm").classList.toggle("show", m === "enroll");
+
+  if (m === "enroll") {
+    cancelEnroll();
+    addLog("Switched to ENROLLMENT mode", "info");
+  } else {
+    enrolling = false;
+    addLog("Switched to AUTHENTICATION mode", "info");
+  }
+}
+
+// ============================================================================
+// Enrollment Flow
+// ============================================================================
+function startEnroll() {
+  enrollName = document.getElementById("enrollName").value.trim();
+  const pin = document.getElementById("enrollPin").value.trim();
+  if (!enrollName) {
+    showToast("Please enter a name", "error");
+    return;
+  }
+  if (!pin) {
+    showToast("Please enter the PIN", "error");
+    return;
+  }
+  enrolling = true;
+  enrollFrames = [];
+  document.getElementById("enrollCount").textContent = "0";
+  document.getElementById("btnStartEnroll").style.display = "none";
+  document.getElementById("btnCancelEnroll").style.display = "inline-block";
+  document.getElementById("btnSaveEnroll").style.display = "none";
+  document.getElementById("enrollName").disabled = true;
+  document.getElementById("enrollPin").disabled = true;
+  addLog(`Enrolling "${enrollName}" — look at camera...`, "info");
+}
+
+function finishCapture() {
+  enrolling = false;
+  document.getElementById("btnCancelEnroll").style.display = "none";
+  document.getElementById("btnSaveEnroll").style.display = "inline-block";
+  document.getElementById("btnSaveEnroll").disabled = false;
+  addLog("5 frames captured! Click Save to enroll.", "info");
+}
+
+function cancelEnroll() {
+  enrolling = false;
+  enrollFrames = [];
+  document.getElementById("enrollCount").textContent = "0";
+  document.getElementById("btnStartEnroll").style.display = "inline-block";
+  document.getElementById("btnCancelEnroll").style.display = "none";
+  document.getElementById("btnSaveEnroll").style.display = "none";
+  document.getElementById("enrollName").disabled = false;
+  document.getElementById("enrollPin").disabled = false;
+}
+
+async function saveEnroll() {
+  if (enrollFrames.length < 3) {
+    showToast("Need at least 3 frames", "error");
+    return;
+  }
+
+  document.getElementById("btnSaveEnroll").disabled = true;
+  document.getElementById("btnSaveEnroll").textContent = "Saving...";
+
+  const pin = document.getElementById("enrollPin").value.trim();
+  if (!pin) {
+    showToast("PIN is required", "error");
+    document.getElementById("btnSaveEnroll").disabled = false;
+    document.getElementById("btnSaveEnroll").textContent = "Save to DB";
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("name", enrollName);
+  formData.append("pin", pin);
+  for (let i = 0; i < enrollFrames.length; i++) {
+    formData.append("images", enrollFrames[i], `frame_${i}.jpg`);
+  }
+
+  try {
+    const resp = await fetch("/db/enroll", { method: "POST", body: formData });
+
+    if (resp.status === 401) {
+      showToast("Wrong PIN — enroll rejected", "error");
+      addLog("Enroll rejected: wrong PIN", "warn");
+      document.getElementById("btnSaveEnroll").disabled = false;
+      document.getElementById("btnSaveEnroll").textContent = "Save to DB";
+      // Clear PIN field so user re-enters
+      document.getElementById("enrollPin").value = "";
+      return;
+    }
+
+    const data = await resp.json();
+
+    if (data.success) {
+      showToast(`Enrolled: ${data.name} (${data.person_id})`, "success");
+      addLog(`ENROLLED: ${data.name} — ${data.message}`, "info");
+      loadPersons();
+      // Clear PIN after successful enroll
+      document.getElementById("enrollPin").value = "";
+    } else {
+      showToast(data.message || "Enrollment failed", "error");
+      addLog(`Enroll failed: ${data.message}`, "warn");
+    }
+  } catch (err) {
+    showToast("Network error: " + err.message, "error");
+    addLog("Enroll error: " + err.message, "warn");
+  }
+
+  cancelEnroll();
+  document.getElementById("btnSaveEnroll").textContent = "Save to DB";
+}
+
+// ============================================================================
+// Database Management
+// ============================================================================
+async function loadPersons() {
+  try {
+    const resp = await fetch("/db/persons");
+    const persons = await resp.json();
+    document.getElementById("dbCount").textContent = persons.length;
+
+    const list = document.getElementById("personList");
+    list.innerHTML = "";
+    persons.forEach(p => {
+      const div = document.createElement("div");
+      div.className = "person-item";
+      div.innerHTML = `
+        <span class="name">${p.name} <small style="color:#8b949e">(${p.num_embeddings} emb)</small></span>
+        <button class="del-btn" onclick="deletePerson('${p.person_id}')" title="Remove">&times;</button>
+      `;
+      list.appendChild(div);
+    });
+  } catch (err) {
+    console.error("Load persons failed:", err);
+  }
+}
+
+async function deletePerson(personId) {
+  if (!confirm("Remove this person from DB?")) return;
+  try {
+    const resp = await fetch(`/db/persons/${personId}`, { method: "DELETE" });
+    if (resp.ok) {
+      showToast("Person removed", "success");
+      loadPersons();
+    } else {
+      showToast("Remove failed", "error");
+    }
+  } catch (err) {
+    showToast("Error: " + err.message, "error");
+  }
+}
+
+// ============================================================================
+// Utils
+// ============================================================================
+function addLog(text, type = "") {
+  const area = document.getElementById("logArea");
+  const line = document.createElement("div");
+  if (type) line.className = "log-" + type;
+  const ts = new Date().toLocaleTimeString();
+  line.textContent = `[${ts}] ${text}`;
+  area.appendChild(line);
+  area.scrollTop = area.scrollHeight;
+  // Keep max 100 lines
+  while (area.children.length > 100) area.removeChild(area.firstChild);
+}
+
+function showToast(msg, type = "success") {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = "toast " + type + " show";
+  setTimeout(() => t.classList.remove("show"), 3000);
+}
+
+// ============================================================================
+// Init
+// ============================================================================
+window.addEventListener("load", async () => {
+  await initCamera();
+  loadPersons();
+  connect();
+});
+</script>
+</body>
+</html>

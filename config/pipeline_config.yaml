@@ -1,0 +1,120 @@
+# ============================================================================
+# FAS-Attendance Pipeline Configuration
+# ============================================================================
+# Tat ca threshold, paths, hyperparameters tap trung tai day.
+# Moi module doc config tu file nay — KHONG hardcode gia tri.
+# ============================================================================
+
+# --- Camera / Capture (Tram 1) ---
+camera:
+  source: 0                        # 0 = webcam, hoac RTSP URL string
+  width: 1280
+  height: 720
+  target_fps: 10                   # FPS throttling (5-10 cho edge)
+  blur_threshold: 100.0            # Laplacian variance < threshold -> skip frame
+  blur_kernel_size: 3
+  warmup_frames: 30                # Frame bo qua khi camera moi khoi dong
+  retry_delay: 5.0
+  max_retries: 10
+
+# --- Face Tracking & Alignment (Tram 2 — MediaPipe Face Mesh) ---
+detector:
+  model_type: "mediapipe_mesh"     # Chi ho tro MediaPipe (da xoa YOLOv8)
+  model_path: "models/mediapipe/face_landmarker.task"
+  confidence_threshold: 0.5        # Min confidence MediaPipe
+  max_faces: 5
+  min_face_size: 80                # Min face width/height (pixels)
+  fas_input_size: [256, 256]       # Aligned face cho FAS model
+  fr_input_size: [112, 112]        # Aligned face cho ArcFace
+  fas_crop_mode: "bbox"            # "bbox" = tight crop (RetinaFace-style), "align" = similarity transform
+  fas_bbox_scale: 1.1              # Bbox margin scale (1.0=tight, 1.1=default, 1.3=loose)
+
+# --- Face Anti-Spoofing (Tram 3 — Dual-Thread Pipeline) ---
+fas:
+  model_path: "models/fas/dualstream_fas_v3.onnx"
+  runtime: "onnxruntime"
+  threshold: 0.5                   # Single-frame threshold (legacy API)
+  input_size: [256, 256]
+  use_depth: true
+
+  # Session params (dual-thread pipeline)
+  alpha: 0.6                       # Trong so passive: Score = alpha*Pp + (1-alpha)*Pa
+  session_timeout: 3.0             # Thoi gian phien xac thuc (giay)
+  tau_final: 0.5                   # Nguong quyet dinh cuoi cung
+
+  # Gatekeeper (CPU thread — loc frame truoc khi day cho GPU)
+  gatekeeper:
+    blur_threshold: 50.0          # Variance of Laplacian < nay -> skip
+    yaw_limit: 20.0                 # |yaw| > nay -> skip (do)
+    pitch_limit: 15.0              # |pitch| > nay -> skip (do)
+
+  # Active Defense (CPU thread — thu thach hanh vi)
+  active:
+    ear_blink_threshold: 0.20      # EAR < nay = mat nhap
+    min_blink_frames: 2            # So frame lien tiep mat nhap de xac nhan blink
+    yaw_delta_threshold: 12.0      # Goc quay dau toi thieu (do)
+
+  # Fast-Reject (GPU thread — ngat phien som)
+  fast_reject:
+    p_live_min: 0.1                # p_live < nay -> SPOOF ngay
+    depth_var_min: 0.0001          # depth variance < nay -> SPOOF ngay
+
+# --- Face Recognition (Tram 4) ---
+recognition:
+  model_type: "arcface"
+  model_path: "models/fr/glintr18.onnx"
+  runtime: "onnxruntime"
+  input_size: [112, 112]           # ArcFace standard
+  embedding_dim: 512
+
+# --- Matching & Decision (Tram 5) ---
+matcher:
+  backend: "numpy"
+  similarity_metric: "cosine"
+  threshold: 0.45                  # Cosine sim > nay -> match (ArcFace: 0.45-0.55)
+  top_k: 1
+  database_path: "database/embeddings/face_db.pkl"
+
+  enrollment:
+    num_images: 5
+    min_quality_score: 0.8
+    augment_embeddings: true
+    normalize: true
+
+# --- Pipeline Orchestrator ---
+pipeline:
+  mode: "attendance"
+  cooldown_seconds: 300            # 5 phut — cung nguoi khong log lai
+  max_queue_size: 30
+  enable_multi_face: true
+  save_crops: false
+  crop_save_dir: "logs/crops"
+
+# --- Attendance Logging ---
+attendance:
+  backend: "csv"
+  csv_path: "logs/attendance.csv"
+  sqlite_path: "database/attendance.db"
+  fields:
+    - timestamp
+    - person_id
+    - person_name
+    - confidence
+    - fas_score
+    - camera_id
+
+# --- Logging ---
+logging:
+  level: "INFO"
+  log_file: "logs/pipeline.log"
+  max_bytes: 10485760              # 10MB
+  backup_count: 5
+  console: true
+  format: "%(asctime)s | %(name)-20s | %(levelname)-7s | %(message)s"
+
+# --- Device & Runtime ---
+device:
+  target: "pc_gpu"
+  gpu_id: 0
+  num_threads: 4
+  enable_amp: false

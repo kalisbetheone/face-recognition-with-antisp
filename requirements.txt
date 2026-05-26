@@ -1,0 +1,43 @@
+# FAS-Attendance Dependencies
+# ============================
+# Install: pip install -r requirements.txt
+
+# --- Core ---
+numpy>=1.24.0
+opencv-python>=4.8.0
+Pillow>=10.0.0
+pyyaml>=6.0
+pydantic>=2.5.0
+
+# --- Face Detection & Tracking ---
+mediapipe>=0.10.14
+protobuf>=4.25.0,<5.0.0        # MediaPipe 0.10.14 requires protobuf 4.x (not 3.x, not 5.x+)
+
+# --- ONNX Runtime (chon 1) ---
+# GPU (CUDA 11.x/12.x):
+# onnxruntime-gpu>=1.17.0
+# CPU only:
+onnxruntime>=1.17.0
+
+# --- Vector Search ---
+# faiss-cpu>=1.7.4          # Hoac faiss-gpu cho GPU
+# faiss-gpu>=1.7.4
+
+# --- Logging & Utils ---
+tqdm>=4.65.0
+rich>=13.0.0               # Optional: pretty console output
+
+# --- Evaluation & Visualization ---
+matplotlib>=3.7.0
+seaborn>=0.12.0
+
+# --- API Server ---
+fastapi>=0.100.0
+uvicorn[standard]>=0.23.0
+python-multipart>=0.0.6        # FastAPI file upload
+websockets>=12.0               # WS client test
+
+# --- Dev ---
+# pytest>=7.0.0
+# black>=23.0.0
+# ruff>=0.1.0

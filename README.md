@@ -1,6 +1,7 @@
 # FAS-Attendance System
 
 Hệ thống điểm danh khuôn mặt tích hợp Face Anti-Spoofing (FAS) cho edge deployment.
+Kết quả của bài báo cáo NCKH chủ đề :"Nghiên cứu giải pháp chống ảnh giả mạo cho nhận diện khuôn mặt"
 
 ## Architecture
 
